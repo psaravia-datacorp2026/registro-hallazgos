@@ -199,9 +199,25 @@ function calculateDecodedBase64Bytes(base64: string): number {
   return Math.floor((cleaned.length * 3) / 4) - padding;
 }
 
+type PayloadValidationSuccess = {
+  valid: true;
+  sanitized: Record<string, unknown>;
+  error?: never;
+};
+
+type PayloadValidationFailure = {
+  valid: false;
+  error: string;
+  sanitized?: never;
+};
+
+type PayloadValidationResult =
+  | PayloadValidationSuccess
+  | PayloadValidationFailure;
+
 function validateFindingPayload(
   payload: Record<string, unknown>
-): { valid: true; sanitized: Record<string, unknown> } | { valid: false; error: string } {
+): PayloadValidationResult {
   const { id, token, finding, metadata, attachments } = payload;
 
   if (typeof id !== 'string' || !UUID_REGEX.test(id)) {
@@ -348,7 +364,7 @@ function validateFindingPayload(
 
 function validateEvaluationPayload(
   payload: Record<string, unknown>
-): { valid: true; sanitized: Record<string, unknown> } | { valid: false; error: string } {
+): PayloadValidationResult {
   const { id, token, evaluation } = payload;
 
   if (typeof id !== 'string' || !UUID_REGEX.test(id)) {
@@ -408,7 +424,7 @@ function validateEvaluationPayload(
 
 function validateSkipPayload(
   payload: Record<string, unknown>
-): { valid: true; sanitized: Record<string, unknown> } | { valid: false; error: string } {
+): PayloadValidationResult {
   const { id, token } = payload;
 
   if (typeof id !== 'string' || !UUID_REGEX.test(id)) {
@@ -576,9 +592,7 @@ export default async function handler(
   }
 
   // 4. Validar que la acción corresponda exclusivamente a finding, evaluation o skip
-  let validationResult:
-    | { valid: true; sanitized: Record<string, unknown> }
-    | { valid: false; error: string };
+  let validationResult: PayloadValidationResult;
 
   if (action === 'finding') {
     validationResult = validateFindingPayload(parsedBody);
@@ -594,7 +608,7 @@ export default async function handler(
     return;
   }
 
-  if (!validationResult.valid) {
+  if (validationResult.valid === false) {
     res.status(400).json({
       ok: false,
       error: validationResult.error,
